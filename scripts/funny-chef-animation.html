@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chef Pancake Disaster</title>
+<meta name="claude:search" content="Animated comedy scene of a clumsy chef flipping a pancake too high and it sticks to the ceiling. Cartoon slapstick kitchen animation with exaggerated expressions and physics. Funny animated short.">
+<style>
+  :root {
+    /* palette: warm kitchen comedy */
+    --bg: #fef7ec;
+    --wall: #f5e6d0;
+    --floor: #c49a6c;
+    --chef-white: #f0ede8;
+    --chef-skin: #e8b88a;
+    --pan-grey: #4a4a4a;
+    --pancake: #d4a040;
+    --ceiling: #e8dcc8;
+    --accent: #e85d3a;
+    --text: #3a2e1e;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1a1410; --wall: #2a2218; --floor: #3d2e1c;
+      --chef-white: #d8d4cf; --ceiling: #2a2520; --text: #e8dcc8;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1a1410; --wall: #2a2218; --floor: #3d2e1c;
+    --chef-white: #d8d4cf; --ceiling: #2a2520; --text: #e8dcc8;
+    color-scheme: dark;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; background: var(--bg); overflow: hidden; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  canvas { display: block; max-width: 100%; border-radius: 12px; box-shadow: 0 8px 32px rgba(0,0,0,.2); }
+  .controls {
+    margin-top: 16px; display: flex; gap: 12px; align-items: center;
+  }
+  button {
+    background: var(--accent); color: #fff; border: none; padding: 10px 24px;
+    border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer;
+    transition: transform .1s;
+  }
+  button:hover { transform: scale(1.05); }
+  button:active { transform: scale(.97); }
+  .caption {
+    color: var(--text); font-size: 14px; margin-top: 8px; text-align: center;
+    opacity: .7;
+  }
+</style>
+</head>
+<body>
+<canvas id="c" width="800" height="500"></canvas>
+<div class="controls">
+  <button id="replay">Replay</button>
+  <button id="random">Random Scene</button>
+</div>
+<div class="caption">Chef Pancake Disaster &mdash; tap Replay to watch again</div>
+<script>
+const C = document.getElementById('c');
+const ctx = C.getContext('2d');
+const W = 800, H = 500;
+
+const scenes = [
+  { title: "The Pancake Flip", pancakeStick: true },
+  { title: "The Triple Flip", pancakeStick: false },
+  { title: "The Ceiling Kiss", pancakeStick: true },
+];
+let sceneIdx = 0;
+
+// Animation state
+let t = 0, phase = 'idle', startTime = 0;
+let pancakeY, pancakeX, pancakeRot, pancakeVy, pancakeStuck;
+let chefArmAngle, chefMouthOpen, chefEyeSize, chefJump;
+let shakeX, shakeY;
+let particles = [];
+let running = true;
+
+function reset() {
+  t = 0; phase = 'windup'; startTime = performance.now();
+  pancakeX = 340; pancakeY = 310; pancakeRot = 0; pancakeVy = 0; pancakeStuck = false;
+  chefArmAngle = 0; chefMouthOpen = 0; chefEyeSize = 1; chefJump = 0;
+  shakeX = 0; shakeY = 0;
+  particles = [];
+  running = true;
+}
+
+function lerp(a, b, t) { return a + (b - a) * Math.max(0, Math.min(1, t)); }
+function ease(t) { return t < .5 ? 2*t*t : -1+(4-2*t)*t; }
+
+// Draw kitchen background
+function drawKitchen() {
+  // Wall
+  ctx.fillStyle = getCSS('--wall');
+  ctx.fillRect(0, 0, W, H * 0.72);
+  // Ceiling
+  ctx.fillStyle = getCSS('--ceiling');
+  ctx.fillRect(0, 0, W, 40);
+  // Ceiling line
+  ctx.strokeStyle = '#b8a88a'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, 40); ctx.lineTo(W, 40); ctx.stroke();
+  // Floor
+  ctx.fillStyle = getCSS('--floor');
+  ctx.fillRect(0, H * 0.72, W, H * 0.28);
+  // Tiles pattern
+  ctx.strokeStyle = 'rgba(0,0,0,.08)'; ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 60) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H * 0.72); ctx.stroke();
+  }
+  // Counter
+  ctx.fillStyle = '#8b7355';
+  ctx.fillRect(500, 260, 280, 100);
+  ctx.fillStyle = '#a0896b';
+  ctx.fillRect(500, 255, 280, 10);
+  // Stove
+  ctx.fillStyle = '#555';
+  ctx.fillRect(180, 290, 160, 70);
+  ctx.fillStyle = '#666';
+  ctx.fillRect(180, 285, 160, 10);
+  // Burner glow
+  const grd = ctx.createRadialGradient(260, 320, 5, 260, 320, 30);
+  grd.addColorStop(0, 'rgba(255,100,30,.6)');
+  grd.addColorStop(1, 'rgba(255,100,30,0)');
+  ctx.fillStyle = grd;
+  ctx.fillRect(230, 295, 60, 50);
+  // Window
+  ctx.fillStyle = '#87CEEB';
+  ctx.fillRect(580, 80, 120, 100);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
+  ctx.strokeRect(580, 80, 120, 100);
+  ctx.beginPath(); ctx.moveTo(640, 80); ctx.lineTo(640, 180); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(580, 130); ctx.lineTo(700, 130); ctx.stroke();
+}
+
+function getCSS(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+// Draw chef character
+function drawChef(armAng, mouth, eyeScale, jumpY) {
+  ctx.save();
+  ctx.translate(380 + shakeX, 180 + shakeY - jumpY);
+
+  // Body
+  ctx.fillStyle = getCSS('--chef-white');
+  ctx.beginPath();
+  ctx.ellipse(0, 120, 45, 60, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ccc'; ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Buttons
+  ctx.fillStyle = '#333';
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(0, 85 + i * 22, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Head
+  ctx.fillStyle = getCSS('--chef-skin');
+  ctx.beginPath();
+  ctx.ellipse(0, 30, 30, 32, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Chef hat
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.moveTo(-25, 20);
+  ctx.lineTo(-28, -20);
+  ctx.quadraticCurveTo(-20, -55, 0, -55);
+  ctx.quadraticCurveTo(20, -55, 28, -20);
+  ctx.lineTo(25, 20);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#ddd'; ctx.lineWidth = 1;
+  ctx.stroke();
+  // Hat puff
+  ctx.beginPath();
+  ctx.ellipse(0, -45, 28, 18, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eyes
+  const es = eyeScale;
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.ellipse(-10, 25, 8*es, 10*es, 0, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(10, 25, 8*es, 10*es, 0, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#222';
+  ctx.beginPath(); ctx.arc(-10, 26, 4*es, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(10, 26, 4*es, 0, Math.PI*2); ctx.fill();
+
+  // Eyebrows
+  ctx.strokeStyle = '#5a3a1a'; ctx.lineWidth = 2.5;
+  if (es > 1.2) {
+    // Shocked eyebrows - raised
+    ctx.beginPath(); ctx.moveTo(-18, 12); ctx.lineTo(-4, 8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(4, 8); ctx.lineTo(18, 12); ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.moveTo(-18, 16); ctx.lineTo(-4, 14); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(4, 14); ctx.lineTo(18, 16); ctx.stroke();
+  }
+
+  // Mouth
+  ctx.fillStyle = '#c0392b';
+  if (mouth > 0.5) {
+    // Shocked open mouth
+    ctx.beginPath();
+    ctx.ellipse(0, 45, 8 + mouth * 6, 5 + mouth * 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Normal smile
+    ctx.beginPath();
+    ctx.arc(0, 42, 10, 0.1, Math.PI - 0.1);
+    ctx.strokeStyle = '#8b4513'; ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Mustache
+  ctx.fillStyle = '#5a3a1a';
+  ctx.beginPath();
+  ctx.moveTo(-12, 38);
+  ctx.quadraticCurveTo(-8, 42, 0, 38);
+  ctx.quadraticCurveTo(8, 42, 12, 38);
+  ctx.quadraticCurveTo(8, 36, 0, 37);
+  ctx.quadraticCurveTo(-8, 36, -12, 38);
+  ctx.fill();
+
+  // Arms
+  ctx.strokeStyle = getCSS('--chef-skin'); ctx.lineWidth = 12; ctx.lineCap = 'round';
+
+  // Left arm (holding pan)
+  ctx.save();
+  ctx.translate(-40, 90);
+  ctx.rotate(-0.3 + armAng);
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-50, 30); ctx.stroke();
+  // Pan
+  ctx.translate(-50, 30);
+  ctx.fillStyle = getCSS('--pan-grey');
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 40, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Handle
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(-35, 0); ctx.lineTo(-70, 10); ctx.stroke();
+  ctx.restore();
+
+  // Right arm
+  ctx.save();
+  ctx.translate(40, 90);
+  ctx.rotate(0.3 - armAng * 0.3);
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(40, 40); ctx.stroke();
+  ctx.restore();
+
+  // Legs
+  ctx.fillStyle = '#333';
+  ctx.fillRect(-20, 170, 14, 40);
+  ctx.fillRect(6, 170, 14, 40);
+  // Shoes
+  ctx.fillStyle = '#222';
+  ctx.beginPath(); ctx.ellipse(-13, 212, 14, 6, 0, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(13, 212, 14, 6, 0, 0, Math.PI*2); ctx.fill();
+
+  ctx.restore();
+}
+
+// Draw pancake
+function drawPancake(x, y, rot, stuck) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+
+  if (stuck) {
+    // Dripping pancake on ceiling
+    ctx.fillStyle = getCSS('--pancake');
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 32, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Drip
+    ctx.fillStyle = '#c89030';
+    ctx.beginPath();
+    ctx.moveTo(-5, 5);
+    ctx.quadraticCurveTo(0, 25 + Math.sin(t * 3) * 5, 5, 5);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = getCSS('--pancake');
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 32, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Spots
+    ctx.fillStyle = '#b8862c';
+    ctx.beginPath(); ctx.arc(-10, -1, 5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(8, 1, 4, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-2, 2, 3, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Particle effects
+function spawnParticles(x, y, count) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 8,
+      vy: Math.random() * -4 + 1,
+      life: 1,
+      size: Math.random() * 4 + 2,
+      color: Math.random() > 0.5 ? '#d4a040' : '#f0d070',
+    });
+  }
+}
+
+function updateParticles(dt) {
+  particles = particles.filter(p => {
+    p.x += p.vx * dt * 60;
+    p.y += p.vy * dt * 60;
+    p.vy += 0.15 * dt * 60;
+    p.life -= dt * 1.5;
+    return p.life > 0;
+  });
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Draw speech/thought bubble
+function drawBubble(x, y, text) {
+  ctx.save();
+  ctx.font = 'bold 18px system-ui, sans-serif';
+  const tw = ctx.measureText(text).width;
+  const bw = tw + 30, bh = 36;
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x - bw/2, y - bh/2, bw, bh, 10);
+  ctx.fill(); ctx.stroke();
+  // Tail
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.moveTo(x - 8, y + bh/2 - 2);
+  ctx.lineTo(x - 15, y + bh/2 + 15);
+  ctx.lineTo(x + 5, y + bh/2 - 2);
+  ctx.fill();
+  ctx.strokeStyle = '#333';
+  ctx.beginPath();
+  ctx.moveTo(x - 8, y + bh/2 - 1);
+  ctx.lineTo(x - 15, y + bh/2 + 15);
+  ctx.lineTo(x + 5, y + bh/2 - 1);
+  ctx.stroke();
+  // Text
+  ctx.fillStyle = '#333';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+// Sweat drops
+function drawSweat(x, y) {
+  ctx.fillStyle = '#6cc';
+  ctx.beginPath();
+  ctx.moveTo(x, y - 6);
+  ctx.quadraticCurveTo(x + 5, y, x, y + 6);
+  ctx.quadraticCurveTo(x - 5, y, x, y - 6);
+  ctx.fill();
+}
+
+// Main animation loop
+let lastTime = 0;
+function animate(now) {
+  if (!running) { requestAnimationFrame(animate); return; }
+  const dt = Math.min((now - (lastTime || now)) / 1000, 0.05);
+  lastTime = now;
+  t += dt;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+
+  drawKitchen();
+
+  const scene = scenes[sceneIdx];
+
+  // Phase machine
+  if (phase === 'windup' && t < 1.2) {
+    // Chef winds up
+    chefArmAngle = lerp(0, -0.8, ease(t / 1.2));
+    pancakeY = 310;
+    pancakeX = 290;
+    drawChef(chefArmAngle, 0, 1, 0);
+    drawPancake(pancakeX, pancakeY, 0, false);
+  }
+  else if (phase === 'windup') {
+    phase = 'flip';
+    t = 0;
+    pancakeVy = -18;
+  }
+  else if (phase === 'flip' && t < 2.5) {
+    // Pancake flies up
+    chefArmAngle = lerp(-0.8, 0.5, ease(Math.min(t / 0.3, 1)));
+    pancakeVy += 12 * dt;
+    pancakeY += pancakeVy * dt * 60;
+    pancakeRot += dt * 8;
+    chefJump = t < 0.2 ? Math.sin(t / 0.2 * Math.PI) * 15 : 0;
+
+    if (pancakeY < 48 && scene.pancakeStick) {
+      phase = 'stuck';
+      t = 0;
+      pancakeY = 48;
+      pancakeStuck = true;
+      spawnParticles(pancakeX, 48, 20);
+    } else if (pancakeY < 60) {
+      pancakeVy = Math.abs(pancakeVy) * 0.5;
+      spawnParticles(pancakeX, 60, 5);
+    }
+
+    drawChef(chefArmAngle, 0, 1, chefJump);
+    drawPancake(pancakeX, pancakeY, pancakeRot, false);
+  }
+  else if (phase === 'flip') {
+    // Pancake comes back (non-stick scene)
+    phase = 'catch';
+    t = 0;
+  }
+  else if (phase === 'catch' && t < 2) {
+    pancakeVy += 10 * dt;
+    pancakeY += pancakeVy * dt * 60;
+    pancakeRot += dt * 5;
+    if (pancakeY > 300) {
+      pancakeY = 310;
+      phase = 'celebrate';
+      t = 0;
+      spawnParticles(pancakeX, 310, 15);
+    }
+    chefArmAngle = lerp(0.5, -0.3, ease(Math.min(t / 1, 1)));
+    drawChef(chefArmAngle, 0, 1, 0);
+    drawPancake(pancakeX, pancakeY, pancakeRot, false);
+  }
+  else if (phase === 'celebrate') {
+    chefJump = Math.sin(t * 4) * 8;
+    drawChef(Math.sin(t * 3) * 0.3, 0.3, 1, chefJump);
+    drawPancake(290, 310, 0, false);
+    if (t > 0.5) drawBubble(430, 100, "Nailed it!");
+    if (t > 3) { running = false; }
+  }
+  else if (phase === 'stuck') {
+    // Shocked reaction
+    const shockProgress = Math.min(t / 0.5, 1);
+    chefMouthOpen = lerp(0, 1, ease(shockProgress));
+    chefEyeSize = lerp(1, 1.8, ease(shockProgress));
+
+    // Camera shake
+    if (t < 0.3) {
+      shakeX = (Math.random() - 0.5) * 6;
+      shakeY = (Math.random() - 0.5) * 4;
+    } else {
+      shakeX *= 0.9; shakeY *= 0.9;
+    }
+
+    // Chef looks up
+    drawChef(0.1, chefMouthOpen, chefEyeSize, 0);
+    drawPancake(pancakeX, 48, 0, true);
+
+    // Sweat drops appear
+    if (t > 1) {
+      drawSweat(410 + shakeX, 190 + Math.sin(t * 2) * 3 + shakeY);
+      drawSweat(420 + shakeX, 200 + Math.cos(t * 2.5) * 3 + shakeY);
+    }
+    if (t > 0.8) drawBubble(480, 120, t > 2 ? "Oh no..." : "!!!");
+    if (t > 4) { running = false; }
+  }
+
+  updateParticles(dt);
+  ctx.restore();
+  drawParticles();
+
+  requestAnimationFrame(animate);
+}
+
+document.getElementById('replay').addEventListener('click', () => { reset(); });
+document.getElementById('random').addEventListener('click', () => {
+  sceneIdx = (sceneIdx + 1) % scenes.length;
+  reset();
+});
+
+reset();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
