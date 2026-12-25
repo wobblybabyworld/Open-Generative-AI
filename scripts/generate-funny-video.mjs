@@ -23,14 +23,18 @@ const FUNNY_PROMPTS = [
   "A person in a job interview accidentally sits on a whoopee cushion, tries to maintain composure while the interviewer stares, awkward comedy, office setting",
 ];
 
-// Available text-to-video models (from the repo's model catalog)
+// Available text-to-video models — endpoint is the actual API route.
+// Sourced from packages/studio/src/models.js (the repo's canonical catalog).
 const VIDEO_MODELS = [
-  { id: 'kling-v2-t2v', name: 'Kling 2.0' },
-  { id: 'hailuo-t2v', name: 'Hailuo (MiniMax)' },
-  { id: 'seedance-pro-t2v', name: 'Seedance 1.0 Pro' },
-  { id: 'veo-2', name: 'Veo 2 (Google)' },
-  { id: 'sora-t2v', name: 'Sora (OpenAI)' },
-  { id: 'wan-2.1-t2v', name: 'Wan 2.1' },
+  { id: 'seedance-lite-t2v', endpoint: 'seedance-lite-t2v', name: 'Seedance 1.0 Lite (fast & cheap)' },
+  { id: 'seedance-pro-t2v', endpoint: 'seedance-pro-t2v', name: 'Seedance 1.0 Pro' },
+  { id: 'seedance-v2.0-t2v', endpoint: 'seedance-v2.0-t2v', name: 'Seedance 2.0' },
+  { id: 'wan2.1-text-to-video', endpoint: 'wan2.1-text-to-video', name: 'Wan 2.1' },
+  { id: 'wan2.5-text-to-video', endpoint: 'wan2.5-text-to-video', name: 'Wan 2.5' },
+  { id: 'veo3-fast-text-to-video', endpoint: 'veo3-fast-text-to-video', name: 'Veo 3 Fast (Google)' },
+  { id: 'runway-text-to-video', endpoint: 'runway-text-to-video', name: 'Runway Gen-3' },
+  { id: 'kling-v2.5-turbo-pro-t2v', endpoint: 'kling-v2.5-turbo-pro-t2v', name: 'Kling 2.5 Turbo Pro' },
+  { id: 'kling-4.0-text-to-video', endpoint: 'kling-4.0-text-to-video', name: 'Kling 4.0' },
 ];
 
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
@@ -79,7 +83,7 @@ async function generateVideo(apiKey, prompt, model) {
   };
 
   console.log('⏳ Submitting generation request...');
-  const res = await fetch(`${MUAPI_BASE}/api/v1/${model.id}`, {
+  const res = await fetch(`${MUAPI_BASE}/api/v1/${model.endpoint}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
